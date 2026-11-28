@@ -261,6 +261,13 @@ push happens.
 MustChangePassword restoration on a failed user update preserves the tracked
 flag, but does not roll back an already successful Identity password write.
 CollectionType sentinel fixes change no schema; their SQL-provider model tests
-run without a live SQL connection. Real SQL startup/update and real service
-failures were not verified in the cloud environment. Hosting/proxy changes and
-persistent data-protection key storage remain separate deployment concerns.
+run without a live SQL connection. A subsequent one-off SQL Server 2022 check
+passed 36 checks: clean/idempotent migrations, upgrade from the prior migration
+with retained data, CollectionType round-trips (0 → SQL default 1, explicit 1/2),
+real check-constraint/concurrency failures, and the Development API/Identity
+registration/login/temporary-password/change/reset cycle with cookie invalidation
+and reset-token replay rejection. It used isolated temporary SQL databases,
+TestServer HTTP and captured email, not production data or real email delivery.
+This is additional verification evidence, not SQL coverage added to the CI suite.
+Real R2/Resend failures, hosting/proxy behavior and persistent data-protection key
+storage remain separate verification/deployment concerns.
