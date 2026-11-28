@@ -269,5 +269,13 @@ registration/login/temporary-password/change/reset cycle with cookie invalidatio
 and reset-token replay rejection. It used isolated temporary SQL databases,
 TestServer HTTP and captured email, not production data or real email delivery.
 This is additional verification evidence, not SQL coverage added to the CI suite.
-Real R2/Resend failures, hosting/proxy behavior and persistent data-protection key
-storage remain separate verification/deployment concerns.
+A subsequent one-off check against the configured real R2 bucket passed 10
+checks through R2FileStorageService: unique temporary key, signed PUT/GET,
+metadata existence, SHA-256 content equality, Content-Type, attachment/inline
+disposition, deletion and subsequent 404. A PUT preflight for
+http://localhost:4200 returned 204 with the origin, PUT and Content-Type allowed.
+An unsigned GET returned 400. Only temporary objects were used and deleted;
+no bucket settings were changed. This was an HTTP/service check, not a full
+browser upload or a production-origin CORS check, and is not added to CI.
+Real Resend delivery/failures, additional R2 failure scenarios, hosting/proxy
+behavior and persistent data-protection key storage remain separate checks.
