@@ -277,5 +277,13 @@ http://localhost:4200 returned 204 with the origin, PUT and Content-Type allowed
 An unsigned GET returned 400. Only temporary objects were used and deleted;
 no bucket settings were changed. This was an HTTP/service check, not a full
 browser upload or a production-origin CORS check, and is not added to CI.
-Real Resend delivery/failures, additional R2 failure scenarios, hosting/proxy
-behavior and persistent data-protection key storage remain separate checks.
+A subsequent one-off real Resend API check passed six checks using
+ResendEmailSender with a synthetic reset link: API acceptance and email ID,
+test-recipient override to the Resend delivery sink, HTML attribute encoding,
+and propagation of real invalid-token and invalid-recipient failures as
+HttpRequestException. It used the Development sandbox sender and no real user
+recipient or password-reset token. API acceptance does not establish real-inbox
+delivery or a verified production sending domain; these remain unverified.
+These one-off checks are not added to CI. Additional R2 failure scenarios,
+hosting/proxy behavior and persistent data-protection key storage remain
+separate checks.
