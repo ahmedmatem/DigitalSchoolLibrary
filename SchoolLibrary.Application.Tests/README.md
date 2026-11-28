@@ -1,5 +1,7 @@
 # Application unit tests
 
+See the [backend development guide](../README.md) for setup, configuration and CI.
+
 Run from the repository root with the .NET 10 SDK:
 
 ```sh

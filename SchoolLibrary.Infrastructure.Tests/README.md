@@ -1,4 +1,6 @@
-# Infrastructure authentication tests
+# Infrastructure tests
+
+See the [backend development guide](../README.md) for setup, configuration and CI.
 
 Run `dotnet restore`, `dotnet build`, and `dotnet test` from the solution root
 using the .NET 10 SDK.
@@ -35,3 +37,8 @@ a connection. The collection-default warning is treated as an error; explicit
 EducationalResources/ELibrary values must remain unchanged when tracked.
 Zero is intentionally the unset sentinel because it is not a valid enum member.
 The SQL default remains EducationalResources, with no schema/default change.
+
+EmailOptionsValidatorTests additionally checks required settings, environment
+URL rules, verified sender/test-recipient restrictions and error messages that
+do not echo the configured token. These are local options tests, not Resend
+delivery checks.

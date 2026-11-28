@@ -1,5 +1,7 @@
 # API integration tests
 
+See the [backend development guide](../README.md) for setup, configuration and CI.
+
 Run from the repository root using the .NET 10 SDK:
 
 ```sh
@@ -37,3 +39,9 @@ ProblemDetails on invalid login, and direct handler tests for 400/401/404/409/50
 redacted logs/payloads and client cancellation. Non-concurrency database failures
 remain generic 500s. These handler cases simulate exceptions rather than
 provisioning a SQL Server or testing provider-specific constraint errors.
+
+Configuration tests cover CORS origin rules and required email/CORS settings.
+Development and Production startup checks use the same isolated DB/storage/email
+replacements as the integration host; they do not verify live deployment
+credentials or SQL availability. Missing required configuration must prevent
+startup, and preflight tests distinguish allowed and untrusted origins.
