@@ -28,6 +28,9 @@ public class AuthControllerTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Null(response.Headers.Location);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(401, problem?.Status);
     }
 
     [Theory]
@@ -215,6 +218,8 @@ public class AuthControllerTests : IDisposable
             new ForgotPasswordDto { Email = "unknown@example.com" });
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(429, problem?.Status);
     }
 
     [Theory]
@@ -239,6 +244,48 @@ public class AuthControllerTests : IDisposable
         {
             Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
         }
+    }
+
+    [Fact]
+    public async Task Login_InvalidCredentials_ReturnsProblemDetails()
+    {
+        using var client = factory.CreateHttpsClient();
+        using var response = await client.PostAsJsonAsync("/api/auth/login", new LoginDto
+        {
+            Email = "unknown@example.com", Password = "wrong123"
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(401, problem?.Status);
+        Assert.Equal("Невалиден имейл или парола.", problem?.Detail);
+    }
+
+    [Fact]
+    public async Task AdminEndpoint_AuthenticatedWithoutRole_Returns403Problem()
+    {
+        await factory.CreateUserAsync();
+        using var client = factory.CreateHttpsClient();
+        await LoginAsync(client);
+
+        using var response = await client.GetAsync("/api/admin/users");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(403, problem?.Status);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task MissingRoute_Returns404Problem()
+    {
+        using var client = factory.CreateHttpsClient();
+        using var response = await client.GetAsync("/api/nonexistent-route");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(404, problem?.Status);
     }
 
     private static async Task LoginAsync(HttpClient client, string password = "current123")

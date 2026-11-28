@@ -102,3 +102,32 @@ is outside this configuration change.
 An OptionsValidationException identifies the missing setting without printing
 its value. Verify the environment, exact key names and secret source; do not
 paste connection strings, tokens or cookies into logs or issue reports.
+
+## API error contract
+
+The existing GlobalExceptionHandler handles application exceptions in every
+environment. ValidationException returns 400 with `errors`, NotFoundException
+returns 404, missing authentication raised by services returns 401, and EF
+DbUpdateConcurrencyException returns 409. Other database/unexpected exceptions
+return a generic 500; an arbitrary SQL error is not assumed to be a conflict.
+Responses use `application/problem+json` with status/title/instance, optional
+detail, and validation errors where relevant. Invalid login now uses this
+ProblemDetails contract (`detail`) rather than a separate message-only payload.
+
+Status-code pages with the registered ProblemDetails service fill otherwise
+empty 401/403/404/429 responses for supported JSON Accept headers. Existing
+controller/model-validation bodies are preserved. Authentication stays cookie
+based: API failures do not redirect to HTML login pages. Client-aborted
+cancellation is treated as 499 without a response body or server-error log;
+server-side cancellation without an aborted request remains an unexpected error.
+
+The handler logs exception type, status, method, path and trace ID, without raw
+exception messages, query strings, request bodies or exception objects. Error
+responses never expose SQL diagnostics or stack traces for unexpected failures.
+Sensitive EF logging and developer exception pages are not enabled. Keep
+request/query/header logging disabled for passwords, reset tokens and cookies.
+
+Regression coverage includes status mappings, validation serialization, log and
+payload redaction, cancellation, anonymous/forbidden requests, invalid login,
+unknown routes and rate limiting. Database exceptions are simulated in handler
+tests; no real SQL concurrency/constraint failure or external service is needed.

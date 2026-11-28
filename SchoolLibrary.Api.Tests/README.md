@@ -31,3 +31,9 @@ Invalid reset tokens expose the general error entry; an incorrect current
 password exposes the Identity PasswordMismatch entry. Both responses retain
 their status, detail, and instance. Automatic MVC field validation remains
 covered separately.
+
+Error-contract coverage additionally checks empty 401/403/404/429 responses,
+ProblemDetails on invalid login, and direct handler tests for 400/401/404/409/500,
+redacted logs/payloads and client cancellation. Non-concurrency database failures
+remain generic 500s. These handler cases simulate exceptions rather than
+provisioning a SQL Server or testing provider-specific constraint errors.

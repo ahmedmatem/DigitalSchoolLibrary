@@ -43,10 +43,10 @@ namespace SchoolLibrary.Api.Controllers
 
             if (result is null)
             {
-                return Unauthorized(new
-                {
-                    message = "Невалиден имейл или парола."
-                });
+                return Problem(
+                    statusCode: StatusCodes.Status401Unauthorized,
+                    title: "Неуспешен вход.",
+                    detail: "Невалиден имейл или парола.");
             }
 
             return Ok(result);

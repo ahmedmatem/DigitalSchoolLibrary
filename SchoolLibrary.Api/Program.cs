@@ -52,6 +52,8 @@ namespace SchoolLibrary.Api
             var app = builder.Build();
 
             app.UseExceptionHandler();
+            // Complete empty 401/403/404/429 responses without replacing existing payloads.
+            app.UseStatusCodePages();
 
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())

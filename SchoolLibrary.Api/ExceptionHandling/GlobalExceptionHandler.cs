@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using SchoolLibrary.Application.Common.Exceptions;
 
 namespace SchoolLibrary.Api.ExceptionHandling
@@ -18,6 +19,12 @@ namespace SchoolLibrary.Api.ExceptionHandling
             Exception exception,
             CancellationToken cancellationToken)
         {
+            if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
+            {
+                httpContext.Response.StatusCode = 499;
+                return true;
+            }
+
             ProblemDetails problemDetails;
 
             switch (exception)
@@ -26,6 +33,25 @@ namespace SchoolLibrary.Api.ExceptionHandling
                     problemDetails = CreateValidationProblem(
                         httpContext,
                         validationException);
+                    break;
+
+                case UnauthorizedAccessException:
+                    problemDetails = new ProblemDetails
+                    {
+                        Status = StatusCodes.Status401Unauthorized,
+                        Title = "Необходим е вход в системата.",
+                        Instance = httpContext.Request.Path
+                    };
+                    break;
+
+                case DbUpdateConcurrencyException:
+                    problemDetails = new ProblemDetails
+                    {
+                        Status = StatusCodes.Status409Conflict,
+                        Title = "Данните са променени.",
+                        Detail = "Данните са променени от друга заявка. Презаредете страницата и опитайте отново.",
+                        Instance = httpContext.Request.Path
+                    };
                     break;
 
                 case NotFoundException:
@@ -54,21 +80,11 @@ namespace SchoolLibrary.Api.ExceptionHandling
             var statusCode = problemDetails.Status
                 ?? StatusCodes.Status500InternalServerError;
 
-            if (statusCode >= 500)
-            {
-                logger.LogError(
-                    exception,
-                    "Unhandled exception for {Method} {Path}",
-                    httpContext.Request.Method,
-                    httpContext.Request.Path);
-            }
-            else
-            {
-                logger.LogWarning(
-                    "Request failed with {StatusCode}: {Message}",
-                    statusCode,
-                    exception.Message);
-            }
+            // Do not log exception messages, request bodies or query strings.
+            logger.Log(statusCode >= 500 ? LogLevel.Error : LogLevel.Warning,
+                "Request failed with {StatusCode} ({ExceptionType}) for {Method} {Path}; trace {TraceId}",
+                statusCode, exception.GetType().Name, httpContext.Request.Method,
+                httpContext.Request.Path, httpContext.TraceIdentifier);
 
             httpContext.Response.StatusCode = statusCode;
 
@@ -76,13 +92,17 @@ namespace SchoolLibrary.Api.ExceptionHandling
             {
                 await httpContext.Response.WriteAsJsonAsync(
                     validationProblem,
-                    cancellationToken);
+                    options: (System.Text.Json.JsonSerializerOptions?)null,
+                    contentType: "application/problem+json",
+                    cancellationToken: cancellationToken);
             }
             else
             {
                 await httpContext.Response.WriteAsJsonAsync(
                     problemDetails,
-                    cancellationToken);
+                    options: (System.Text.Json.JsonSerializerOptions?)null,
+                    contentType: "application/problem+json",
+                    cancellationToken: cancellationToken);
             }
 
             return true;
