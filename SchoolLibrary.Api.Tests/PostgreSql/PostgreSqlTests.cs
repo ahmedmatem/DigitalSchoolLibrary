@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
@@ -76,7 +77,7 @@ public class PostgreSqlTests : IAsyncLifetime
     public async Task Migrations_SeedFreshDatabase_AreIdempotent_AndMatchModel()
     {
         await using var db = Context();
-        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
+        Assert.Equal(2, (await db.Database.GetAppliedMigrationsAsync()).Count());
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(8, await db.GradeLevels.CountAsync());
         Assert.NotEmpty(await db.SchoolClasses.ToListAsync());
@@ -309,6 +310,63 @@ public class PostgreSqlTests : IAsyncLifetime
         Assert.Equal(DateTimeKind.Utc, row.ArchivedAtUtc!.Value.Kind);
         var catalog = await client.GetFromJsonAsync<PagedResult<PublicResourceListDto>>("/api/resources");
         Assert.DoesNotContain(catalog!.Items, r => r.Id == resourceId);
+    }
+
+    [PostgreSqlFact]
+    public async Task DataProtectionMigration_UpgradesInitialDatabase_WithoutLosingExistingData()
+    {
+        await using var db = Context();
+        var initial = db.Database.GetMigrations().First();
+        await db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().MigrateAsync(initial);
+        var retained = await AddCategoryAsync(db);
+        await db.Database.MigrateAsync();
+        Assert.True(await db.Categories.AnyAsync(c => c.Id == retained.Id));
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.Empty(await db.DataProtectionKeys.ToListAsync());
+    }
+
+    [PostgreSqlFact]
+    public async Task PersistedKeys_KeepCookieAndPasswordResetTokenValid_AcrossHostRestart()
+    {
+        var email = new RecordingEmailSender();
+        string cookie;
+        using (var first = new LibraryApiFactory(connectionString, usePersistentKeys: true))
+        using (var firstHost = first.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IEmailSender>();
+            services.AddSingleton<IEmailSender>(email);
+        })))
+        using (var client = firstHost.CreateClient(new() { BaseAddress = new Uri("https://localhost") }))
+        {
+            using var response = await client.PostAsJsonAsync("/api/auth/register", new RegisterDto
+            {
+                FirstName = "Test", FatherName = "Test", LastName = "Student", Email = "restart@example.com",
+                Password = "current123", ConfirmPassword = "current123"
+            });
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            cookie = string.Join("; ", response.Headers.GetValues("Set-Cookie")
+                .Where(value => value.StartsWith("SchoolLibrary.Auth", StringComparison.Ordinal))
+                .Select(value => value.Split(';')[0]));
+            Assert.NotEmpty(cookie);
+            using var forgot = await client.PostAsJsonAsync("/api/auth/forgot-password", new ForgotPasswordDto { Email = "restart@example.com" });
+            Assert.Equal(HttpStatusCode.OK, forgot.StatusCode);
+        }
+        Assert.NotNull(email.ResetUrl);
+        await using (var db = Context()) Assert.NotEmpty(await db.DataProtectionKeys.Select(key => key.Id).ToListAsync());
+        using var second = new LibraryApiFactory(connectionString, usePersistentKeys: true);
+        using var secondClient = second.CreateHttpsClient();
+        secondClient.DefaultRequestHeaders.Add("Cookie", cookie);
+        using var me = await secondClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var query = QueryHelpers.ParseQuery(new Uri(email.ResetUrl).Query);
+        using var reset = await secondClient.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordDto
+        {
+            Email = "restart@example.com", Token = query["token"].ToString(),
+            NewPassword = "recovered123", ConfirmNewPassword = "recovered123"
+        });
+        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        using var stale = await secondClient.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
     }
 
     private static async Task LoginAsync(HttpClient client, string email, string password, HttpStatusCode expected = HttpStatusCode.OK)

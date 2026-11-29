@@ -12,7 +12,7 @@ and authentication/password recovery. The client is in the separate
 | SchoolLibrary.Api | Controllers, HTTP pipeline, configuration and ProblemDetails |
 | SchoolLibrary.Application | Service interfaces, DTOs and application exceptions; request validation uses DataAnnotations |
 | SchoolLibrary.Domain | Entities, enums and domain constants |
-| SchoolLibrary.Infrastructure | EF Core/PostgreSQL, Identity, service implementations, R2 and Resend |
+| SchoolLibrary.Infrastructure | EF Core/PostgreSQL, Identity/Data Protection keys, services, R2 and Resend |
 | SchoolLibrary.Application.Tests | DTO validation unit tests |
 | SchoolLibrary.Infrastructure.Tests | Service, model/configuration tests with controlled dependencies |
 | SchoolLibrary.Api.Tests | API integration and exception-handler tests |
@@ -153,7 +153,8 @@ continue using `docker start schoollibrary-postgres`; Compose is optional.
 The Docker password is not automatically read by ASP.NET Core. Set the matching
 complete ConnectionStrings:DefaultConnection in API User Secrets. Keep `.env`
 and credentials out of Git. The new initial migration creates the schema and
-lookup seeds; app startup creates roles but does not apply schema migrations.
+lookup seeds; ordinary app startup creates roles but does not apply schema migrations.
+The separate `--migrate` release command applies pending migrations and exits.
 
 Install/update the EF tool to 10.0.15 if necessary, then run:
 
@@ -307,6 +308,159 @@ use production services or deploy. Required merge checks
 need separate branch protection; tests cannot protect a direct push before that
 push happens.
 
+## Manual Railway deployment (Sprint 10)
+
+Deployment is performed by the project owner, not by GitHub Actions or an agent.
+The repository now includes a multi-stage Dockerfile, .dockerignore and
+railway.json. These files do not create services or deploy anything themselves.
+The runtime image uses a non-root user and includes ICU for Bulgarian text.
+PORT selects the HTTP listener (8080 by default in Docker); Railway terminates
+public HTTPS and forwards requests to that listener.
+
+1. Finish the normal PR/CI review before a production release. Record the exact
+   commit to deploy. In Railway create/select the intended project/environment,
+   add PostgreSQL **17**, and add an empty API service named `library-api` in the
+   same region. These are owner actions and may incur costs. Keep the database
+   private and retain its persistent volume. Start with one API replica; the
+   recovery rate limiter is in-process, so multiple replicas need a distributed
+   limit before claiming the same global per-IP quota.
+2. For fully manual releases, leave the API service disconnected from GitHub
+   automatic deployments and upload the chosen local checkout through the CLI.
+   If using a GitHub-backed service instead, disable automatic deployments in
+   Railway and use manual deploy controls; a git push alone must not release.
+3. Set API variables in Railway (not appsettings, source code or Docker build
+   arguments). Use one effective value per setting:
+
+   | Variable | Value |
+   | --- | --- |
+   | ASPNETCORE_ENVIRONMENT | Production |
+   | PORT | 8080 |
+   | ConnectionStrings__DefaultConnection | Npgsql connection string using this project's private PostgreSQL host/database/credentials |
+   | AllowedHosts | Actual API hostname plus `;healthcheck.railway.app` |
+   | Cors__AllowedOrigins__0 | Exact HTTPS frontend origin, no trailing slash |
+   | Email__FrontendBaseUrl | Actual HTTPS frontend URL for reset links |
+   | Email__FromAddress | Verified Resend sending-domain address |
+   | Email__ApiToken | Resend secret token; remove a conflicting legacy RESEND_APITOKEN |
+   | Email__UseTestRecipient | false |
+   | R2Storage__AccountId | R2 account |
+   | R2Storage__BucketName | Actual bucket |
+   | R2Storage__AccessKeyId | Scoped R2 access key |
+   | R2Storage__SecretAccessKey | R2 secret key |
+   | ReverseProxy__Enabled | true for the Railway edge ingress |
+   | ReverseProxy__TrustAllProxies | See trust boundary below |
+
+   If the PostgreSQL service is named `Postgres`, Railway variable references
+   can build the connection value as:
+
+   ```text
+   Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password="${{Postgres.PGPASSWORD}}";SSL Mode=Require
+   ```
+
+   Substitute the real service name. SSL Mode=Require encrypts the connection
+   but does not validate server identity; VerifyFull additionally requires a
+   trusted CA and matching hostname. Check the selected Railway endpoint's TLS
+   configuration. DATABASE_URL is not automatically parsed by this application.
+   Do not use the laptop's localhost, Windows authentication or public DB host
+   for the API-to-Postgres connection. API User Secrets are not uploaded.
+4. For production browser authentication, prefer frontend and API custom domains
+   beneath the same registered domain. Unrelated pages.dev/up.railway.app sites
+   can encounter browser third-party-cookie restrictions. Start with DNS-only
+   routing for the API custom domain to Railway, so the documented single-hop
+   client IP assumption holds. Add the final frontend origin to R2 bucket CORS
+   separately; API CORS does not configure R2.
+5. Install the official Railway CLI locally and log in. From the clean backend
+   repository root, verify the commit and link the correct project/environment:
+
+   ```powershell
+   npm install -g @railway/cli
+   railway login
+   railway link
+   git status --short --branch
+   git log -1 --oneline
+   railway up --service library-api
+   ```
+
+   The last command is the owner's explicit release action. The CLI uploads
+   the local checkout, so verify it has no uncommitted edits. Railway builds the
+   Dockerfile, then railway.json runs `dotnet SchoolLibrary.Api.dll --migrate`
+   as a pre-deploy command. It applies pending migrations and exits; failure
+   stops the release. It needs database access but does not start HTTP, seed
+   users/roles or require R2/Resend delivery. Do not set it as the HTTP start
+   command. The normal image entrypoint starts the API afterward and seeds roles.
+6. Generate/configure the API domain targeting PORT 8080. Readiness path is
+   `/health/ready` (database connectivity, no schema update or external calls);
+   `/health/live` checks only the running process. Both allow anonymous HTTP
+   probes without an HTTPS redirect and return only Healthy/Unhealthy. Railway
+   probes readiness during deployment, not continuous uptime monitoring.
+7. Check the logs without sharing secrets, then test health, registration,
+   login/logout, resource create/open and password recovery from the intended
+   frontend. Restart/redeploy the API and confirm a new valid login session
+   survives. Establish and test backup/restore before production acceptance.
+   Releasing old code does not roll back a schema migration; inspect schema
+   compatibility and recovery options before any rollback.
+
+### Railway proxy trust boundary
+
+Forwarded headers are disabled by default. When enabled, the app consumes only
+one hop of X-Forwarded-Proto and Railway's X-Real-IP, before redirects and the
+per-IP password-recovery limiter. It does not trust X-Forwarded-Host or an
+arbitrary client X-Forwarded-For chain.
+
+If ingress proxy IPs are fixed, configure ReverseProxy__KnownProxies__0 (and
+further indexes), leaving TrustAllProxies=false. Railway does not provide a
+fixed proxy allowlist in the referenced header documentation. For its isolated
+public HTTPS ingress, the explicit TrustAllProxies=true option accepts those
+headers from any immediate peer. Use that option **only** when all access to
+the API goes through that trusted ingress or trusted private services and the
+edge supplies the headers. Do not expose a raw public API TCP endpoint. A peer
+that bypasses the edge could otherwise spoof scheme/IP and bypass IP throttling.
+Do not also enable ASPNETCORE_FORWARDEDHEADERS_ENABLED; use this one configuration.
+Additional proxies/CDNs require a separately reviewed trust/header chain.
+
+### Persistent authentication keys
+
+The incremental PersistDataProtectionKeys migration adds DataProtectionKeys to
+PostgreSQL; it does not replace the InitialPostgreSql baseline or remove data.
+Apply it locally with Update-Database, or use the explicit --migrate command:
+
+```sh
+dotnet run --project SchoolLibrary.Api --launch-profile https -- --migrate
+```
+
+Data Protection uses the stable application name DigitalSchoolLibrary and the
+shared database key ring. New cookies and reset tokens survive API replacement
+when the database/key ring is retained. The switch from the old default key
+location/application discriminator requires existing sessions to log in again.
+Cookie expiry, security-stamp changes and reset-token expiry still apply.
+No separate API volume is required, and the key table must be included in DB
+backups. Do not delete old keys or share the key ring across unrelated apps.
+
+Key XML is stored without application-level wrapping encryption. Database,
+platform storage encryption and backup/access controls protect this deployment;
+DB readers can access key material. Certificate/external key wrapping is not
+configured or claimed by this change. Do not log/export the key XML.
+
+References: [Railway manual upload](https://docs.railway.com/cli/up),
+[config as code](https://docs.railway.com/config-as-code/reference),
+[proxy headers](https://docs.railway.com/networking/public-networking/specs-and-limits),
+[healthchecks](https://docs.railway.com/deployments/healthchecks), and
+[ASP.NET Core key persistence](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0).
+
+Local preparation verification (2026-11-29): restore/Release build/publish
+succeeded with zero build warnings/errors; 147 tests passed with no failures or
+skips against PostgreSQL 17.12, and the dependency audit found no known vulnerable
+packages. Model-drift detection was clean. The multi-stage image built and passed
+14 Production container checks: DB-only migration command and repeat, both
+migrations applied, non-root execution, non-default PORT, health hostname/HTTP,
+OpenAPI absent, Cyrillic registration, cookie flags, trusted edge scheme, key
+persistence, cookie across container replacement with a read-only rootfs,
+readiness 503 on DB loss and independent liveness 200.
+The cloud build used a temporary proxy-CA secret and in-memory build storage;
+its runtime layers were flattened with ownership/config retained to fit the
+local VFS disk limit. These environment adaptations are not in the Dockerfile.
+Actual Railway ingress/TLS, production variables and backup/restore still need
+the owner's deployment acceptance. No Railway service or release was created.
+
 ## Troubleshooting and known limits
 
 | Symptom | Check |
@@ -350,8 +504,9 @@ HttpRequestException. It used the Development sandbox sender and no real user
 recipient or password-reset token. API acceptance does not establish real-inbox
 delivery or a verified production sending domain; these remain unverified.
 These one-off checks are not added to CI. Additional R2 failure scenarios,
-hosting/proxy behavior and persistent data-protection key storage remain
-separate checks.
+hosting/proxy behavior requires deployment acceptance. Data Protection keys
+are now persisted in PostgreSQL as described above; production backup/restore
+verification remains a separate task.
 
 Sprint 9 local acceptance was subsequently confirmed by the project owner:
 PDF/cover/video upload and viewing worked through the browser, and real-inbox

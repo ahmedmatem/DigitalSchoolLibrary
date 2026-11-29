@@ -17,7 +17,7 @@ using SchoolLibrary.Infrastructure.Storage;
 
 namespace SchoolLibrary.Api.Tests.Infrastructure;
 
-public sealed class LibraryApiFactory(string? postgresConnectionString = null) : WebApplicationFactory<Program>
+public sealed class LibraryApiFactory(string? postgresConnectionString = null, bool usePersistentKeys = false) : WebApplicationFactory<Program>
 {
     private readonly string databaseName = Guid.NewGuid().ToString();
 
@@ -43,7 +43,7 @@ public sealed class LibraryApiFactory(string? postgresConnectionString = null) :
                 if (postgresConnectionString is null) options.UseInMemoryDatabase(databaseName);
                 else options.UseNpgsql(postgresConnectionString);
             });
-            services.AddDataProtection().UseEphemeralDataProtectionProvider();
+            if (!usePersistentKeys) services.AddDataProtection().UseEphemeralDataProtectionProvider();
             services.PostConfigure<R2StorageOptions>(options =>
             {
                 options.AccountId = "test";

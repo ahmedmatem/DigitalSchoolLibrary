@@ -61,3 +61,11 @@ literal-wildcard search, API resource writes/saved library/archive, and real
 registration/login/admin temporary password/change/reset/token replay/cookies.
 Email is captured locally and storage settings are inert; external delivery and
 R2 operations are not invoked. See the root README for commands.
+
+Deployment preparation regressions additionally cover forwarded HTTPS/IP trust,
+rejection of untrusted peers, distinct per-client recovery limits, ignored
+X-Forwarded-For spoofing, anonymous non-redirected health probes and invalid proxy
+configuration. PostgreSQL cases upgrade the existing baseline without losing
+rows and verify a real cookie/reset token across two independent persistent-key
+API hosts; a password reset still invalidates the old cookie. Railway release
+execution itself is not performed by these tests.

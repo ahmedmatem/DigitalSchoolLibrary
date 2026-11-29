@@ -1,4 +1,5 @@
 using Amazon.Runtime;
+using Microsoft.AspNetCore.DataProtection;
 using Amazon.S3;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -29,6 +30,10 @@ namespace SchoolLibrary.Infrastructure
 
             services.AddDbContext<ApplicationDbContext>(options =>
                 options.UseNpgsql(connectionString));
+
+            services.AddDataProtection()
+                .SetApplicationName("DigitalSchoolLibrary")
+                .PersistKeysToDbContext<ApplicationDbContext>();
 
             services
                 .AddIdentityCore<ApplicationUser>(options =>

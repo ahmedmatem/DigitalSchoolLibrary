@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using SchoolLibrary.Domain.Entities;
@@ -13,11 +14,13 @@ namespace SchoolLibrary.Infrastructure.Data
     public class ApplicationDbContext : IdentityDbContext<
         ApplicationUser,
         IdentityRole<Guid>,
-        Guid>
+        Guid>, IDataProtectionKeyContext
     {
         public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
         {
         }
+
+        public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
         public DbSet<Resource> Resources => Set<Resource>();
 
