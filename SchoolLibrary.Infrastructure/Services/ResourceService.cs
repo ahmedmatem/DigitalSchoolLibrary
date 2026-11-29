@@ -1641,24 +1641,24 @@ namespace SchoolLibrary.Infrastructure.Services
         {
             if (!string.IsNullOrWhiteSpace(queryModel.Search))
             {
-                var searchTerm = queryModel.Search.Trim();
+                var searchTerm = queryModel.Search.Trim().ToLowerInvariant();
 
                 query = query.Where(resource =>
-                    resource.Title.Contains(searchTerm) ||
-                    resource.Description.Contains(searchTerm) ||
+                    resource.Title.ToLower().Contains(searchTerm) ||
+                    resource.Description.ToLower().Contains(searchTerm) ||
                     (
                         resource.Author != null &&
-                        resource.Author.Contains(searchTerm)
+                        resource.Author.ToLower().Contains(searchTerm)
                     ) ||
                     (
                         resource.Subject != null &&
-                        resource.Subject.Name.Contains(searchTerm)
+                        resource.Subject.Name.ToLower().Contains(searchTerm)
                     ) ||
-                    resource.Category.Name.Contains(searchTerm) ||
+                    resource.Category.Name.ToLower().Contains(searchTerm) ||
                     dbContext.Users.Any(user =>
                         user.Id == resource.SubmittedByUserId &&
                         (user.FirstName + " " + user.LastName)
-                            .Contains(searchTerm)));
+                            .ToLower().Contains(searchTerm)));
             }
 
             if (queryModel.CollectionType.HasValue)

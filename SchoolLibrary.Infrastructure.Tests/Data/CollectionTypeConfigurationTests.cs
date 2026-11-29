@@ -10,11 +10,11 @@ namespace SchoolLibrary.Infrastructure.Tests.Data;
 public class CollectionTypeConfigurationTests
 {
     [Fact]
-    public void SqlServerModel_CollectionDefaults_DoNotRaiseSentinelWarnings()
+    public void PostgreSqlModel_CollectionDefaults_DoNotRaiseSentinelWarnings()
     {
         using var db = CreateContext();
 
-        // Model validation runs without opening a SQL Server connection.
+        // Model validation runs without opening a PostgreSQL connection.
         Assert.NotNull(db.Model.FindEntityType(typeof(Category)));
         Assert.NotNull(db.Model.FindEntityType(typeof(Resource)));
     }
@@ -42,7 +42,7 @@ public class CollectionTypeConfigurationTests
 
     private static ApplicationDbContext CreateContext() => new(
         new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseSqlServer("Server=unused;Database=unused")
+            .UseNpgsql("Host=unused;Database=unused;Username=unused")
             .ConfigureWarnings(warnings => warnings.Throw(RelationalEventId.BoolWithDefaultWarning))
             .Options);
 }

@@ -1,4 +1,4 @@
-﻿using Amazon.Runtime;
+using Amazon.Runtime;
 using Amazon.S3;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -28,7 +28,7 @@ namespace SchoolLibrary.Infrastructure
                 throw new InvalidOperationException("Connection string 'DefaultConnection' is required.");
 
             services.AddDbContext<ApplicationDbContext>(options =>
-                options.UseSqlServer(connectionString));
+                options.UseNpgsql(connectionString));
 
             services
                 .AddIdentityCore<ApplicationUser>(options =>

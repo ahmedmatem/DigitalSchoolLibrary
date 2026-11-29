@@ -19,7 +19,7 @@ public class AdminUserService:IAdminUserService
     public async Task<PagedResult<AdminUserListItemDto>> GetUsersAsync(AdminUserQueryDto model,CancellationToken ct=default)
     {
         var q=db.Users.AsNoTracking();
-        if(!string.IsNullOrWhiteSpace(model.Search)){var s=model.Search.Trim();q=q.Where(x=>x.FirstName.Contains(s)||x.FatherName.Contains(s)||x.LastName.Contains(s)||(x.Email!=null&&x.Email.Contains(s)));}
+        if(!string.IsNullOrWhiteSpace(model.Search)){var s=model.Search.Trim().ToLowerInvariant();q=q.Where(x=>x.FirstName.ToLower().Contains(s)||x.FatherName.ToLower().Contains(s)||x.LastName.ToLower().Contains(s)||(x.Email!=null&&x.Email.ToLower().Contains(s)));}
         if(model.IsActive.HasValue)q=q.Where(x=>x.IsActive==model.IsActive);
         if(model.GradeLevelId.HasValue)q=q.Where(x=>x.GradeLevelId==model.GradeLevelId);
         if(model.SchoolClassId.HasValue)q=q.Where(x=>x.SchoolClassId==model.SchoolClassId);

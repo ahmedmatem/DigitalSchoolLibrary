@@ -17,14 +17,14 @@ using SchoolLibrary.Infrastructure.Storage;
 
 namespace SchoolLibrary.Api.Tests.Infrastructure;
 
-public sealed class LibraryApiFactory : WebApplicationFactory<Program>
+public sealed class LibraryApiFactory(string? postgresConnectionString = null) : WebApplicationFactory<Program>
 {
     private readonly string databaseName = Guid.NewGuid().ToString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:DefaultConnection", "Server=unused;Database=unused");
+        builder.UseSetting("ConnectionStrings:DefaultConnection", postgresConnectionString ?? "Host=unused;Database=unused;Username=unused");
         builder.ConfigureTestServices(services =>
         {
             services.PostConfigure<CorsSettings>(options => options.AllowedOrigins = ["https://library.example"]);
@@ -38,7 +38,11 @@ public sealed class LibraryApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<ApplicationDbContext>();
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ApplicationDbContext>>();
-            services.AddDbContext<ApplicationDbContext>(options => options.UseInMemoryDatabase(databaseName));
+            services.AddDbContext<ApplicationDbContext>(options =>
+            {
+                if (postgresConnectionString is null) options.UseInMemoryDatabase(databaseName);
+                else options.UseNpgsql(postgresConnectionString);
+            });
             services.AddDataProtection().UseEphemeralDataProtectionProvider();
             services.PostConfigure<R2StorageOptions>(options =>
             {

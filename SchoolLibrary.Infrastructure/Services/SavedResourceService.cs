@@ -1,4 +1,4 @@
-﻿using Amazon.Auth.AccessControlPolicy;
+using Amazon.Auth.AccessControlPolicy;
 using Microsoft.EntityFrameworkCore;
 using SchoolLibrary.Application.Common.Interfaces;
 using SchoolLibrary.Application.Common.Models;
@@ -316,23 +316,23 @@ namespace SchoolLibrary.Infrastructure.Services
         {
             if (!string.IsNullOrWhiteSpace(queryModel.Search))
             {
-                var searchTerm = queryModel.Search.Trim();
+                var searchTerm = queryModel.Search.Trim().ToLowerInvariant();
 
                 query = query.Where(savedResource =>
-                    savedResource.Resource.Title.Contains(searchTerm) ||
-                    savedResource.Resource.Description.Contains(
+                    savedResource.Resource.Title.ToLower().Contains(searchTerm) ||
+                    savedResource.Resource.Description.ToLower().Contains(
                         searchTerm) ||
                     (
                         savedResource.Resource.Author != null &&
-                        savedResource.Resource.Author.Contains(
+                        savedResource.Resource.Author.ToLower().Contains(
                             searchTerm)
                     ) ||
                     (
                         savedResource.Resource.Subject != null &&
-                        savedResource.Resource.Subject.Name.Contains(
+                        savedResource.Resource.Subject.Name.ToLower().Contains(
                             searchTerm)
                     ) ||
-                    savedResource.Resource.Category.Name.Contains(
+                    savedResource.Resource.Category.Name.ToLower().Contains(
                         searchTerm));
             }
 

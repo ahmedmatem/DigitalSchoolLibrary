@@ -113,13 +113,13 @@ namespace SchoolLibrary.Infrastructure.Data.Configurations
             {
                 table.HasCheckConstraint(
                     "CK_Resources_CollectionSubject",
-                    "([CollectionType] = 1 AND [SubjectId] IS NOT NULL) OR " +
-                    "([CollectionType] = 2 AND [SubjectId] IS NULL)");
+                    "(\"CollectionType\" = 1 AND \"SubjectId\" IS NOT NULL) OR " +
+                    "(\"CollectionType\" = 2 AND \"SubjectId\" IS NULL)");
 
                 table.HasCheckConstraint(
                     "CK_Resources_ELibraryVisibility",
-                    "[CollectionType] <> 2 OR " +
-                    "([AudienceType] = 1 AND [IsPubliclyVisible] = 1)");
+                    "\"CollectionType\" <> 2 OR " +
+                    "(\"AudienceType\" = 1 AND \"IsPubliclyVisible\" = TRUE)");
             });
         }
     }

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SchoolLibrary.Domain.Entities;
 using System;
@@ -25,7 +25,7 @@ namespace SchoolLibrary.Infrastructure.Data.Configurations
             {
                 tableBuilder.HasCheckConstraint(
                     "CK_GradeLevels_Number",
-                    "[Number] BETWEEN 5 AND 12");
+                    "\"Number\" BETWEEN 5 AND 12");
             });
         }
     }

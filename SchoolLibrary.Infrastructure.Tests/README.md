@@ -13,7 +13,7 @@ The tests verify flag transitions and subsequent persistence/session calls.
 They do not test Identity's own password hashing or token generation.
 
 GetMeAsync executes its actual EF query against a unique InMemory database per
-test. Those cases cover service/query mapping, not SQL Server translation or
+test. Those cases cover service/query mapping, not PostgreSQL translation or
 relational constraints. No production database, migrations, or email is used.
 
 After a successful Identity password operation, AuthService clears
@@ -32,11 +32,11 @@ and literal expected URLs with reserved characters in the email/token. The
 email sender is a strict mock; tests verify cancellation-token forwarding and
 error propagation without sending real email or retrying delivery.
 
-CollectionTypeConfigurationTests validates the SQL Server model without opening
+CollectionTypeConfigurationTests validates the PostgreSQL model without opening
 a connection. The collection-default warning is treated as an error; explicit
 EducationalResources/ELibrary values must remain unchanged when tracked.
 Zero is intentionally the unset sentinel because it is not a valid enum member.
-The SQL default remains EducationalResources, with no schema/default change.
+The database default remains EducationalResources, with no schema/default change.
 
 EmailOptionsValidatorTests additionally checks required settings, environment
 URL rules, verified sender/test-recipient restrictions and error messages that
