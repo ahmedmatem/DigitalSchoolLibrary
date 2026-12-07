@@ -1,4 +1,4 @@
-﻿using SchoolLibrary.Application.Common.Models;
+using SchoolLibrary.Application.Common.Models;
 using SchoolLibrary.Application.DTOs.FileDtos;
 using SchoolLibrary.Application.DTOs.ResourceDTOs;
 using SchoolLibrary.Domain.Enums;
@@ -34,6 +34,9 @@ namespace SchoolLibrary.Application.Interfaces
         // =========================================================
         // PROTECTED RESOURCE ACCESS
         // =========================================================
+
+        Task<EpubBookDto?> GetEpubAsync(Guid id, bool management,
+            CancellationToken cancellationToken = default);
 
         Task<ResourceOpenDto?> GetOpenUrlAsync(
             Guid id,

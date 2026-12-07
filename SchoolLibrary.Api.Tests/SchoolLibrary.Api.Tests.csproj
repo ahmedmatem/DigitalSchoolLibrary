@@ -17,6 +17,9 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../SchoolLibrary.Infrastructure.Tests/Epub/EpubFixture.cs" Link="Fixtures/EpubFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\SchoolLibrary.Api\SchoolLibrary.Api.csproj" />
   </ItemGroup>
 </Project>

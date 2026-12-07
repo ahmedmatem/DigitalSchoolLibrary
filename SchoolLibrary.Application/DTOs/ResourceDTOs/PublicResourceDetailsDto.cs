@@ -14,6 +14,8 @@ namespace SchoolLibrary.Application.DTOs.ResourceDTOs
 
         public ResourceCollectionType CollectionType { get; set; }
 
+        public string? FileFormat { get; set; }
+
         public ResourceType Type { get; set; }
 
         public string? SubjectName { get; set; }

@@ -17,6 +17,8 @@ namespace SchoolLibrary.Application.DTOs.ResourceDTOs
 
         public ResourceType Type { get; set; }
 
+        public string? FileFormat => string.Equals(Path.GetExtension(FileStorageKey), ".epub", StringComparison.OrdinalIgnoreCase) ? "epub" : null;
+
         public string? FileStorageKey { get; set; }
 
         public string? OriginalFileName { get; set; }

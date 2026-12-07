@@ -1,4 +1,4 @@
-﻿using SchoolLibrary.Application.DTOs.FileDtos;
+using SchoolLibrary.Application.DTOs.FileDtos;
 
 namespace SchoolLibrary.Application.Interfaces
 {
@@ -16,6 +16,14 @@ namespace SchoolLibrary.Application.Interfaces
 
         Task<bool> ObjectExistsAsync(
             string storageKey,
+            CancellationToken cancellationToken = default);
+
+        // Bounded server-side read; never trusts the upload's claimed size.
+        // Publish only the already-validated snapshot under a key never exposed for client PUT.
+        Task<string> SaveValidatedEpubAsync(byte[] content,
+            CancellationToken cancellationToken = default);
+
+        Task<byte[]> ReadAsync(string storageKey, long maxBytes,
             CancellationToken cancellationToken = default);
 
         Task DeleteAsync(

@@ -1,3 +1,4 @@
+using SchoolLibrary.Infrastructure.Epub;
 using Microsoft.EntityFrameworkCore;
 using SchoolLibrary.Application.Common.Exceptions;
 using SchoolLibrary.Application.Common.Interfaces;
@@ -14,6 +15,7 @@ namespace SchoolLibrary.Infrastructure.Services
 {
     public class ResourceService : IResourceService
     {
+        private static readonly SemaphoreSlim EpubValidationSlot = new(1, 1);
         private readonly ApplicationDbContext dbContext;
         private readonly IFileStorageService fileStorageService;
         private readonly ICurrentUserService currentUserService;
@@ -109,6 +111,7 @@ namespace SchoolLibrary.Infrastructure.Services
                     && r.ModerationStatus == ResourceModerationStatus.Approved)
                 .Select(r => new PublicResourceDetailsDto
                 {
+                    FileFormat = r.FileStorageKey != null && r.FileStorageKey.ToLower().EndsWith(".epub") ? "epub" : null,
                     Id = r.Id,
                     Title = r.Title,
                     Description = r.Description,
@@ -429,6 +432,7 @@ namespace SchoolLibrary.Infrastructure.Services
                 .Select(resource => new
                 {
                     resource.Type,
+                    resource.CollectionType,
                     resource.FileStorageKey,
                     resource.OriginalFileName,
                     resource.ExternalUrl
@@ -456,6 +460,12 @@ namespace SchoolLibrary.Infrastructure.Services
             if (string.IsNullOrWhiteSpace(resource.FileStorageKey))
             {
                 return null;
+            }
+
+            if (EpubReader.IsEpub(resource.FileStorageKey))
+            {
+                await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
+                return new ResourceOpenDto { Url = $"/api/resources/{id}/manage-epub", FileFormat = "epub" };
             }
 
             var fileExists = await fileStorageService.ObjectExistsAsync(
@@ -561,6 +571,11 @@ namespace SchoolLibrary.Infrastructure.Services
                 model.FileStorageKey,
                 model.ExternalUrl);
 
+            if (EpubReader.IsEpub(model.FileStorageKey))
+                model.FileContentType = "application/epub+zip";
+            if (EpubReader.IsEpub(model.OriginalFileName) && !EpubReader.IsEpub(model.FileStorageKey))
+                throw new ValidationException("EPUB файлът трябва да бъде качен с разширение .epub.");
+
             ValidateFileMetadata(
                 model.FileStorageKey,
                 model.OriginalFileName,
@@ -572,6 +587,8 @@ namespace SchoolLibrary.Infrastructure.Services
                 model.FileStorageKey,
                 model.OriginalFileName,
                 model.FileContentType);
+
+            await ValidateEpubFileAsync(model.FileStorageKey, model.CollectionType, model.Type, cancellationToken, model);
 
             await ValidateReferencesAsync(
                 model.CollectionType,
@@ -731,6 +748,11 @@ namespace SchoolLibrary.Infrastructure.Services
                 model.FileStorageKey,
                 model.ExternalUrl);
 
+            if (EpubReader.IsEpub(model.FileStorageKey))
+                model.FileContentType = "application/epub+zip";
+            if (EpubReader.IsEpub(model.OriginalFileName) && !EpubReader.IsEpub(model.FileStorageKey))
+                throw new ValidationException("EPUB файлът трябва да бъде качен с разширение .epub.");
+
             ValidateFileMetadata(
                 model.FileStorageKey,
                 model.OriginalFileName,
@@ -742,6 +764,8 @@ namespace SchoolLibrary.Infrastructure.Services
                 model.FileStorageKey,
                 model.OriginalFileName,
                 model.FileContentType);
+
+            await ValidateEpubFileAsync(model.FileStorageKey, model.CollectionType, model.Type, cancellationToken, model);
 
             await ValidateReferencesAsync(
                 model.CollectionType,
@@ -1048,6 +1072,8 @@ namespace SchoolLibrary.Infrastructure.Services
                     !resource.IsArchived)
                 .Select(resource => new
                 {
+                    resource.Type,
+                    resource.CollectionType,
                     resource.FileStorageKey,
                     resource.OriginalFileName
                 })
@@ -1058,6 +1084,8 @@ namespace SchoolLibrary.Infrastructure.Services
             {
                 return null;
             }
+
+            await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
 
             var fileExists = 
                 await fileStorageService.ObjectExistsAsync(
@@ -1230,6 +1258,8 @@ namespace SchoolLibrary.Infrastructure.Services
                 return false;
             }
 
+            await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
+
             var now = DateTime.UtcNow;
 
             resource.ModerationStatus =
@@ -1329,6 +1359,8 @@ namespace SchoolLibrary.Infrastructure.Services
             {
                 return false;
             }
+
+            await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
 
             var now = DateTime.UtcNow;
 
@@ -1458,6 +1490,7 @@ namespace SchoolLibrary.Infrastructure.Services
                 .Select(resource => new
                 {
                     resource.Type,
+                    resource.CollectionType,
                     resource.FileStorageKey,
                     resource.OriginalFileName,
                     resource.ExternalUrl
@@ -1487,6 +1520,12 @@ namespace SchoolLibrary.Infrastructure.Services
                 return null;
             }
 
+            if (EpubReader.IsEpub(resource.FileStorageKey))
+            {
+                await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
+                return new ResourceOpenDto { Url = $"/api/resources/{id}/epub", FileFormat = "epub" };
+            }
+
             var fileExists = await fileStorageService.ObjectExistsAsync(
                     resource.FileStorageKey,
                     cancellationToken);
@@ -1506,6 +1545,52 @@ namespace SchoolLibrary.Infrastructure.Services
             {
                 Url = presignedDownload.DownloadUrl
             };
+        }
+
+        public async Task<EpubBookDto?> GetEpubAsync(Guid id, bool management,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = GetRequiredCurrentUserId();
+            var query = dbContext.Resources.AsNoTracking().Where(r => r.Id == id && !r.IsArchived);
+            if (management)
+            {
+                if (!currentUserService.IsInRole(RoleConstants.Admin) && !currentUserService.IsInRole(RoleConstants.Teacher)) return null;
+                if (!currentUserService.IsInRole(RoleConstants.Admin)) query = query.Where(r => r.SubmittedByUserId == userId);
+            }
+            else
+            {
+                query = query.Where(r => r.ModerationStatus == ResourceModerationStatus.Approved);
+                query = await ApplyCurrentUserAudienceFilterAsync(query, cancellationToken);
+            }
+            var resource = await query.FirstOrDefaultAsync(cancellationToken);
+            if (resource is null || !EpubReader.IsEpub(resource.FileStorageKey)) return null;
+            return await ValidateEpubFileAsync(resource.FileStorageKey, resource.CollectionType, resource.Type, cancellationToken);
+        }
+
+        private async Task<EpubBookDto?> ValidateEpubFileAsync(string? key,
+            ResourceCollectionType collection, ResourceType type, CancellationToken cancellationToken, ResourceWriteDto? writeModel = null)
+        {
+            if (!EpubReader.IsEpub(key)) return null;
+            if (collection != ResourceCollectionType.ELibrary || type != ResourceType.Other)
+                throw new ValidationException("EPUB книги се качват само в Е-библиотеката с тип „Друго“.");
+            // Bound concurrent memory/CPU use before reading the potentially large R2 object.
+            await EpubValidationSlot.WaitAsync(cancellationToken);
+            try
+            {
+                if (!await fileStorageService.ObjectExistsAsync(key!, cancellationToken))
+                    throw new ValidationException("Каченият EPUB файл не беше намерен.");
+                var bytes = await fileStorageService.ReadAsync(key!, EpubReader.MaxUploadBytes, cancellationToken);
+                var book = EpubReader.Read(bytes, cancellationToken);
+                if (writeModel is not null)
+                {
+                    // A client PUT URL must never be able to replace submitted/approved content.
+                    // Even when reusing an existing key on edit, publish a fresh validated snapshot.
+                    writeModel.FileStorageKey = await fileStorageService.SaveValidatedEpubAsync(bytes, cancellationToken);
+                    writeModel.FileSize = bytes.LongLength;
+                }
+                return book;
+            }
+            finally { EpubValidationSlot.Release(); }
         }
 
         // =========================================================

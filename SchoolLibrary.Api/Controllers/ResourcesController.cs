@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SchoolLibrary.Application.DTOs.ResourceDTOs;
 using SchoolLibrary.Application.Interfaces;
@@ -194,6 +194,24 @@ namespace SchoolLibrary.Api.Controllers
             }
 
             return Ok(result);
+        }
+
+        [Authorize]
+        [HttpGet("{id:guid}/epub")]
+        public Task<IActionResult> ReadEpub(Guid id, CancellationToken cancellationToken) =>
+            EpubResponse(id, false, cancellationToken);
+
+        [Authorize(Roles = RoleConstants.Teacher + "," + RoleConstants.Admin)]
+        [HttpGet("{id:guid}/manage-epub")]
+        public Task<IActionResult> ReadManagementEpub(Guid id, CancellationToken cancellationToken) =>
+            EpubResponse(id, true, cancellationToken);
+
+        private async Task<IActionResult> EpubResponse(Guid id, bool management, CancellationToken cancellationToken)
+        {
+            Response.Headers.CacheControl = "no-store";
+            Response.Headers["X-Content-Type-Options"] = "nosniff";
+            var result = await resourceService.GetEpubAsync(id, management, cancellationToken);
+            return result is null ? NotFound() : Ok(result);
         }
 
         // =========================================================

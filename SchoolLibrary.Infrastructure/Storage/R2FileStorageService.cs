@@ -1,4 +1,4 @@
-﻿using Amazon.S3;
+using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Options;
 using SchoolLibrary.Application.Common.Exceptions;
@@ -13,7 +13,7 @@ namespace SchoolLibrary.Infrastructure.Storage
         private static readonly HashSet<string> AllowedDocumentExtensions =
             new(StringComparer.OrdinalIgnoreCase)
             {
-                ".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".txt", ".zip"
+                ".pdf", ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".txt", ".zip", ".epub"
             };
 
         private static readonly IReadOnlyDictionary<string, string>
@@ -56,6 +56,8 @@ namespace SchoolLibrary.Infrastructure.Storage
             var extension = Path
                 .GetExtension(model.OriginalFileName)
                 .ToLowerInvariant();
+
+            if (extension == ".epub") model.ContentType = "application/epub+zip";
 
             var folder = model.Kind switch
             {
@@ -158,6 +160,43 @@ namespace SchoolLibrary.Infrastructure.Storage
             }
         }
 
+        public async Task<string> SaveValidatedEpubAsync(byte[] content,
+            CancellationToken cancellationToken = default)
+        {
+            var key = $"resources/validated/{Guid.NewGuid():N}.epub";
+            using var stream = new MemoryStream(content, false);
+            await s3Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = options.BucketName,
+                Key = key,
+                InputStream = stream,
+                ContentType = "application/epub+zip",
+                // R2 supports signed requests but not every AWS checksum streaming mode.
+                UseChunkEncoding = false,
+                DisablePayloadSigning = true,
+                DisableDefaultChecksumValidation = true
+            }, cancellationToken);
+            return key;
+        }
+
+        public async Task<byte[]> ReadAsync(string storageKey, long maxBytes,
+            CancellationToken cancellationToken = default)
+        {
+            using var response = await s3Client.GetObjectAsync(options.BucketName, storageKey, cancellationToken);
+            if (response.ContentLength > maxBytes)
+                throw new ValidationException("EPUB файлът надвишава максималния размер от 50 MB.");
+            using var output = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await response.ResponseStream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                if (output.Length + read > maxBytes)
+                    throw new ValidationException("EPUB файлът надвишава максималния размер от 50 MB.");
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            }
+            return output.ToArray();
+        }
+
         public async Task DeleteAsync(
             string storageKey,
             CancellationToken cancellationToken = default)
@@ -188,6 +227,12 @@ namespace SchoolLibrary.Infrastructure.Storage
             switch (model.Kind)
             {
                 case StoredFileKind.Resource:
+                    if (extension.Equals(".epub", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (model.FileSize <= 0 || model.FileSize > Math.Min(options.MaxResourceFileSizeBytes, 50L * 1024 * 1024))
+                            throw new ValidationException("EPUB файлът надвишава максималния размер от 50 MB.");
+                        break;
+                    }
                     if (AllowedVideoContentTypes.TryGetValue(
                             extension,
                             out var expectedVideoContentType))
